@@ -1,0 +1,17 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "taash",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "durable_objects": {
+    "bindings": [{ "name": "ROOMS", "class_name": "Room" }]
+  },
+  // The free plan only allows SQLite-backed Durable Objects.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
+  "vars": {
+    "FIREBASE_PROJECT_ID": "sheshant-games",
+    // Pages that may open a game connection: the website, the Android app and the iOS app.
+    "ALLOWED_ORIGINS": "https://sheshant.github.io,https://localhost,capacitor://localhost"
+  }
+  // DEV_AUTH (test sign-in) is only ever set in .dev.vars on this computer, never here.
+}
