@@ -7,6 +7,7 @@ import { firebaseAuth, signInWithGoogle, signOutUser } from "@/lib/firebase";
 import { loadSettings, saveSettings, type Settings } from "@/lib/settings";
 import { playMusic, setVolumes, suspendAudio, unlockAudio, type Theme } from "@/lib/audio";
 import { setHaptics } from "@/lib/haptics";
+import { onAppHidden, onBackButton } from "@/lib/native";
 import { CreateRoom, Home, JoinRoom, SettingsScreen, SignIn } from "./screens";
 import { Rules, type RulesGame } from "./Rules";
 import RoomScreen from "./Room";
@@ -126,6 +127,21 @@ export default function Taash() {
     window.scrollTo(0, 0);
   }, []);
 
+  // In the app: the Android back button goes back a screen; at a table the table decides.
+  useEffect(
+    () =>
+      onBackButton(() => {
+        if (screen.name === "home") return false;
+        if (screen.name === "room") window.dispatchEvent(new Event("taash:back"));
+        else if (screen.name === "rules") go(screen.back);
+        else go({ name: "home" });
+        return true;
+      }),
+    [screen, go],
+  );
+  // In the app: silence the music while it's in the background.
+  useEffect(() => onAppHidden(suspendAudio), []);
+
   const signIn = async () => {
     setSignInError(null);
     try {
@@ -133,7 +149,13 @@ export default function Taash() {
     } catch (e) {
       const code = (e as { code?: string }).code ?? "";
       if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request") return;
-      setSignInError(code === "auth/popup-blocked" ? "Your browser blocked the sign-in window. Allow pop-ups for this site, then try again." : "Sign-in didn't work. Check your connection and try again.");
+      setSignInError(
+        code === "auth/popup-blocked"
+          ? "Your browser blocked the sign-in window. Allow pop-ups for this site, then try again."
+          : code === "app/no-google-account"
+            ? "There's no Google account on this phone. Add one in your phone's Settings, then try again."
+            : "Sign-in didn't work. Check your connection and try again.",
+      );
     }
   };
 

@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "944529643601",
+    "project_id": "sheshant-games",
+    "storage_bucket": "sheshant-games.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:944529643601:android:85137bed7b8ae160aa4070",
+        "android_client_info": {
+          "package_name": "io.github.sheshant.taash"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "944529643601-7bik8ccnml2aa2ol3johelg3k760d4qi.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "io.github.sheshant.taash",
+            "certificate_hash": "4a8224251590a1d7cf91caceb4db13c181da16dc"
+          }
+        },
+        {
+          "client_id": "944529643601-jp0q2g39cq00vf7n1npr91ffmvan0m7l.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDoJ7IzLCnzHcrx6TmnY_PeG3yQJfcdyQ4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "944529643601-jp0q2g39cq00vf7n1npr91ffmvan0m7l.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

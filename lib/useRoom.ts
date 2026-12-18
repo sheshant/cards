@@ -4,6 +4,7 @@
 // dropped signal, a locked phone or a refresh, so the player gets their seat and cards back.
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { onAppHidden } from "./native";
 import type { ClientMessage, CreateOptions, ErrorCode, RoomView, ServerMessage } from "@/engine/protocol.ts";
 
 /** The game server. Empty on the live site until the Cloudflare server is switched on. */
@@ -99,11 +100,20 @@ export function useRoom(code: string | null, getToken: () => Promise<string>, cr
     };
     document.addEventListener("visibilitychange", wake);
     window.addEventListener("online", wake);
+    // The app coming back from the background (Android doesn't always report it as a visibility change).
+    const offApp = onAppHidden((hidden) => {
+      if (!hidden && !ws.current && !stop.current) {
+        clearTimeout(retry);
+        attempt = 0;
+        connect();
+      }
+    });
     return () => {
       stop.current = true;
       clearTimeout(retry);
       document.removeEventListener("visibilitychange", wake);
       window.removeEventListener("online", wake);
+      offApp();
       ws.current?.close();
       ws.current = null;
     };

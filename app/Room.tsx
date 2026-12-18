@@ -7,6 +7,7 @@ import { QUICK_TIMING, TIMING, type CreateOptions, type RoomView } from "@/engin
 import { useRoom } from "@/lib/useRoom";
 import { sfx, type Theme } from "@/lib/audio";
 import { vibrate } from "@/lib/haptics";
+import { PUBLIC_URL, isNativeApp, shareText } from "@/lib/native";
 import { Avatar, BackButton, CardImg, Ring, cardName, formatPoints, useCountdown } from "./ui/bits";
 import { ModeChoice } from "./screens";
 import type { Player } from "./Taash";
@@ -48,6 +49,18 @@ export default function RoomScreen({ code, create, player, onMusic, onRules, onH
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [room?.status]);
+
+  useEffect(() => {
+    const back = () => {
+      if (room?.status === "playing") window.dispatchEvent(new Event("taash:confirm-leave"));
+      else {
+        leave();
+        onHome();
+      }
+    };
+    window.addEventListener("taash:back", back);
+    return () => window.removeEventListener("taash:back", back);
+  }, [room?.status, leave, onHome]);
 
   if (ended && ended.code !== "taken") return <Gone ended={ended} onHome={() => onHome()} />;
   if (!room) {
@@ -96,16 +109,11 @@ function Lobby({ room, send, onLeave, onRules, conn }: { room: RoomView; send: (
   const ready = room.players.every((p) => p?.connected);
   const [copied, setCopied] = useState(false);
   const hostName = room.players.find((p) => p?.uid === room.hostUid)?.name ?? "your friend";
-  const link = `${location.origin}${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/?join=${room.code}`;
+  const link = isNativeApp() ? `${PUBLIC_URL}?join=${room.code}` : `${location.origin}${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/?join=${room.code}`;
   const invite = `Join my Callbreak table on Taash. Code ${room.code}: ${link}`;
 
   const share = async () => {
-    try {
-      if (navigator.share) return await navigator.share({ title: "Taash", text: invite });
-    } catch {
-      return; // The player closed the share sheet.
-    }
-    copy();
+    if (!(await shareText(invite))) void copy();
   };
   const copy = async () => {
     try {
@@ -194,6 +202,16 @@ function Table({ room, skew, send, notice, conn, onLeave, onRules }: { room: Roo
   const [toast, setToast] = useState<string | null>(null);
   const [hiddenNotice, setHiddenNotice] = useState(0);
   const prev = useRef<CallbreakView | null>(null);
+
+  // The Android back button at the table: close an open sheet, or ask before leaving.
+  useEffect(() => {
+    const ask = () => {
+      if (help) setHelp(false);
+      else setConfirmLeave((open) => !open);
+    };
+    window.addEventListener("taash:confirm-leave", ask);
+    return () => window.removeEventListener("taash:confirm-leave", ask);
+  }, [help]);
 
   // A new round: shuffle, then the trump reveal for about two seconds.
   useEffect(() => {

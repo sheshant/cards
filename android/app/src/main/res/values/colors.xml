@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="colorPrimary">#5c1624</color>
+    <color name="colorPrimaryDark">#3a0c16</color>
+    <color name="colorAccent">#f2a516</color>
+    <!-- The deep maroon of the table cloth, behind the status and navigation bars. -->
+    <color name="tableMaroon">#3a0c16</color>
+</resources>
