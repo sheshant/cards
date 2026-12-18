@@ -129,7 +129,12 @@ img { -webkit-user-drag: none; user-select: none; }
 .code { margin-top: 8px; display: flex; gap: 6px; }
 .code > * { flex: 1; min-width: 0; height: 58px; border-radius: 12px; background: var(--surface); color: var(--on-surface); display: grid; place-items: center; font-family: var(--font-display), serif; font-size: 32px; text-align: center; border: 0; }
 .code > :nth-child(3) { margin-right: 10px; }
-.code input:focus { outline: none; box-shadow: 0 0 0 3px var(--accent); }
+/* Code entry: one invisible input over six boxes (see CodeInput). */
+.code-single { position: relative; cursor: text; }
+.code-single > .code-field { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; opacity: 0; font-size: 16px; caret-color: transparent; }
+.code-single > :nth-child(3) { margin-right: 0; }
+.code-single > :nth-child(4) { margin-right: 10px; }
+.code-single > span.here { box-shadow: 0 0 0 3px var(--accent); }
 .share { margin-top: 10px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .share .btn { min-height: 46px; font-size: 15.5px; }
 .seats { margin-top: 20px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -241,7 +246,7 @@ input[type="range"] { width: 120px; accent-color: var(--accent); height: 32px; }
 .turn-banner small { display: block; font-weight: 500; font-size: 13px; }
 .turn-banner.quiet { background: var(--wash); color: var(--text); border: 1px solid var(--line); }
 
-.hand { position: relative; height: 128px; margin: 0 -14px; --cw: 72px; --step: min(27px, calc((min(100vw, 520px) - var(--cw) - 64px) / max(var(--n) - 1, 1))); }
+.hand { position: relative; height: 128px; margin: 0 -14px; --cw: 72px; --step: min(calc(var(--cw) * 0.75), calc((min(100vw, 520px) - var(--cw) - 64px) / max(var(--n) - 1, 1))); }
 .hand button { position: absolute; bottom: 8px; width: var(--cw); height: calc(var(--cw) * 1.4); padding: 0; border-radius: 6px;
   left: calc(50% - var(--cw) / 2 + (var(--i) - (var(--n) - 1) / 2) * var(--step));
   transform-origin: 50% 150%; transform: rotate(calc((var(--i) - (var(--n) - 1) / 2) * 1.6deg)) translateY(var(--lift, 0px));

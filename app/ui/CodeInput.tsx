@@ -1,9 +1,12 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, useState } from "react";
 
-
-/** Six single-digit boxes with auto-advance, backspace and paste support. */
+/**
+ * A 6-digit code entry that looks like six boxes but is one real input underneath. Separate inputs
+ * that move focus after each digit lose digits with phone keyboards, which keep typing into the old
+ * box for a moment after focus moves; a single input has nothing to race.
+ */
 export default function CodeInput({
   value,
   onChange,
@@ -13,48 +16,32 @@ export default function CodeInput({
   onChange: (v: string) => void;
   onComplete: (v: string) => void;
 }) {
-  const refs = useRef<(HTMLInputElement | null)[]>([]);
-  const digits = value.padEnd(6, " ").slice(0, 6).split("");
-
-  const set = (next: string) => {
-    const clean = next.replace(/\D/g, "").slice(0, 6);
-    onChange(clean);
-    if (clean.length === 6) onComplete(clean);
-    refs.current[Math.min(clean.length, 5)]?.focus();
-  };
+  const input = useRef<HTMLInputElement>(null);
+  const [focused, setFocused] = useState(true);
 
   return (
-    <div className="code" role="group" aria-label="6-digit game code">
-      {digits.map((d, i) => (
-        <input
-          key={i}
-          ref={(el) => {
-            refs.current[i] = el;
-          }}
-          className=""
-          inputMode="numeric"
-          autoComplete="one-time-code"
-          aria-label={`Digit ${i + 1}`}
-          maxLength={6}
-          value={d.trim()}
-          autoFocus={i === 0}
-          onFocus={(e) => e.currentTarget.select()}
-          onChange={(e) => {
-            const typed = e.target.value.replace(/\D/g, "");
-            if (!typed) return;
-            // Typing or pasting fills from this box onwards.
-            set(value.slice(0, i) + typed);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Backspace") {
-              e.preventDefault();
-              const cut = d.trim() ? i : Math.max(0, i - 1);
-              onChange(value.slice(0, cut));
-              refs.current[cut]?.focus();
-            } else if (e.key === "ArrowLeft") refs.current[i - 1]?.focus();
-            else if (e.key === "ArrowRight") refs.current[i + 1]?.focus();
-          }}
-        />
+    <div className="code code-single" onClick={() => input.current?.focus()}>
+      <input
+        ref={input}
+        className="code-field"
+        inputMode="numeric"
+        autoComplete="one-time-code"
+        aria-label="6-digit game code"
+        maxLength={6}
+        value={value}
+        autoFocus
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        onChange={(e) => {
+          const clean = e.target.value.replace(/\D/g, "").slice(0, 6);
+          onChange(clean);
+          if (clean.length === 6) onComplete(clean);
+        }}
+      />
+      {Array.from({ length: 6 }, (_, i) => (
+        <span key={i} aria-hidden className={focused && i === Math.min(value.length, 5) ? "here" : ""}>
+          {value[i] ?? ""}
+        </span>
       ))}
     </div>
   );

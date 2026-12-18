@@ -7,6 +7,8 @@ const config: CapacitorConfig = {
   appName: "Taash",
   webDir: "out",
   backgroundColor: "#3a0c16",
+  // Test builds only (TAASH_TEST=1): reach the game server on the developer's computer over USB.
+  ...(process.env.TAASH_TEST === "1" ? { server: { cleartext: true }, android: { allowMixedContent: true } } : {}),
   plugins: {
     // Light status-bar icons on the dark table cloth.
     SystemBars: {

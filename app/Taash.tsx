@@ -7,7 +7,7 @@ import { firebaseAuth, signInWithGoogle, signOutUser } from "@/lib/firebase";
 import { loadSettings, saveSettings, type Settings } from "@/lib/settings";
 import { playMusic, setVolumes, suspendAudio, unlockAudio, type Theme } from "@/lib/audio";
 import { setHaptics } from "@/lib/haptics";
-import { onAppHidden, onBackButton } from "@/lib/native";
+import { isNativeApp, onAppHidden, onBackButton } from "@/lib/native";
 import { CreateRoom, Home, JoinRoom, SettingsScreen, SignIn } from "./screens";
 import { Rules, type RulesGame } from "./Rules";
 import RoomScreen from "./Room";
@@ -58,7 +58,8 @@ export default function Taash() {
   const [signInError, setSignInError] = useState<string | null>(null);
   const [roomMusic, setRoomMusic] = useState<Theme | null>("lobby");
 
-  const devName = DEV_AUTH ? new URLSearchParams(location.search).get("as") : null;
+  // In a test build of the app there's no address bar, so the phone plays as "Phone".
+  const devName = DEV_AUTH ? (new URLSearchParams(location.search).get("as") ?? (isNativeApp() ? "Phone" : null)) : null;
   const quick = DEV_AUTH && new URLSearchParams(location.search).get("quick") === "1";
 
   useEffect(() => {
