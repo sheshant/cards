@@ -46,15 +46,17 @@ export function useSeats({ room, skew, send }: Pick<TableProps, "room" | "skew" 
 /** A short message over the table: a move the server refused, or one the app can explain itself. */
 export function useToast(notice: TableProps["notice"]) {
   const [own, setOwn] = useState<string | null>(null);
-  const [hidden, setHidden] = useState(0);
+  // A message from before this screen opened has already been shown.
+  const [seen] = useState(notice?.id ?? 0);
+  const [hidden, setHidden] = useState(seen);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => {
-    if (!notice) return;
+    if (!notice || notice.id === seen) return;
     sfx("error");
     vibrate("error");
     const t = setTimeout(() => setHidden(notice.id), 2200);
     return () => clearTimeout(t);
-  }, [notice]);
+  }, [notice, seen]);
   useEffect(() => () => clearTimeout(timer.current), []);
   const show = useCallback((text: string) => {
     setOwn(text);

@@ -36,6 +36,8 @@ export function useRoom(code: string | null, getToken: () => Promise<string>, cr
   const [skew, setSkew] = useState(0);
   const [ended, setEnded] = useState<RoomConnection["ended"]>(null);
   const ws = useRef<WebSocket | null>(null);
+  /** True once the server has let this connection in: anything sent earlier would be lost. */
+  const ready = useRef(false);
   const stop = useRef(false);
   const created = useRef(false);
   const tokenRef = useRef(getToken);
@@ -47,25 +49,31 @@ export function useRoom(code: string | null, getToken: () => Promise<string>, cr
     if (!code) return;
     stop.current = false;
     created.current = !create;
+    // Off once this effect is cleaned up, so its closing socket can't reconnect or replace a newer one.
+    let live = true;
     let attempt = 0;
     let retry: ReturnType<typeof setTimeout> | undefined;
 
     const connect = () => {
-      if (stop.current) return;
+      if (!live || stop.current) return;
       const socket = new WebSocket(`${SERVER_URL}/ws/${code}`);
       ws.current = socket;
+      ready.current = false;
       socket.onopen = async () => {
         try {
           const token = await tokenRef.current();
+          if (!live || socket.readyState !== WebSocket.OPEN) return;
           socket.send(JSON.stringify({ t: "hello", v: CLIENT_VERSION, token, create: created.current ? undefined : create } satisfies ClientMessage));
         } catch {
           socket.close();
         }
       };
       socket.onmessage = (e) => {
+        if (!live) return;
         const msg = JSON.parse(String(e.data)) as ServerMessage;
         if (msg.t === "room") {
           attempt = 0;
+          ready.current = true;
           created.current = true;
           setConn("open");
           setSkew(msg.room.now - Date.now());
@@ -81,7 +89,11 @@ export function useRoom(code: string | null, getToken: () => Promise<string>, cr
         }
       };
       socket.onclose = () => {
-        if (ws.current === socket) ws.current = null;
+        if (!live) return;
+        if (ws.current === socket) {
+          ws.current = null;
+          ready.current = false;
+        }
         if (stop.current) return;
         setConn("reconnecting");
         // Back off gently: 0.5s, 1s, 2s, then every 4s.
@@ -109,6 +121,7 @@ export function useRoom(code: string | null, getToken: () => Promise<string>, cr
       }
     });
     return () => {
+      live = false;
       stop.current = true;
       clearTimeout(retry);
       document.removeEventListener("visibilitychange", wake);
@@ -116,13 +129,16 @@ export function useRoom(code: string | null, getToken: () => Promise<string>, cr
       offApp();
       ws.current?.close();
       ws.current = null;
+      ready.current = false;
     };
     // `create` only matters for the first connection to a new code.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [code]);
 
   const send = useCallback((msg: ClientMessage) => {
-    if (ws.current?.readyState === WebSocket.OPEN) ws.current.send(JSON.stringify(msg));
+    if (ready.current && ws.current?.readyState === WebSocket.OPEN) ws.current.send(JSON.stringify(msg));
+    // Not saved up for later: by the time the connection is back, the move may no longer make sense.
+    else if (msg.t !== "leave") setNotice((n) => ({ id: (n?.id ?? 0) + 1, text: "You're reconnecting. Try that again in a moment." }));
   }, []);
 
   const leave = useCallback(() => {

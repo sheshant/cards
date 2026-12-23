@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { GAMES, type GameId } from "@/engine/games.ts";
-import type { CreateOptions, RoomView } from "@/engine/protocol.ts";
+import type { CreateOptions } from "@/engine/protocol.ts";
 import { useRoom } from "@/lib/useRoom";
 import type { Theme } from "@/lib/audio";
 import { PUBLIC_URL, isNativeApp, shareText } from "@/lib/native";
@@ -10,7 +10,7 @@ import { Avatar, BackButton } from "./ui/bits";
 import { Rules } from "./Rules";
 import { ModeChoice } from "./screens";
 import type { Player } from "./Taash";
-import type { Send, TableProps } from "./table/common";
+import { useToast, type TableProps } from "./table/common";
 import CallbreakTable from "./table/Callbreak";
 import HeartsTable from "./table/Hearts";
 import TeenPattiTable from "./table/TeenPatti";
@@ -93,7 +93,7 @@ export default function RoomScreen({ code, create, player, onMusic, onHome, onRe
   return (
     <>
       {room.status === "lobby" ? (
-        <Lobby room={room} send={send} onLeave={quitToHome} onRules={rules} conn={conn} />
+        <Lobby room={room} send={send} onLeave={quitToHome} onRules={rules} conn={conn} notice={notice} />
       ) : (
         <Table room={room} skew={skew} send={send} notice={notice} conn={conn} onLeave={quitToHome} onRules={rules} />
       )}
@@ -118,7 +118,8 @@ function Gone({ ended, onHome }: { ended: { code: string; message: string }; onH
 }
 
 // ---------- the waiting room ----------
-function Lobby({ room, send, onLeave, onRules, conn }: { room: RoomView; send: Send; onLeave: () => void; onRules: () => void; conn: string }) {
+function Lobby({ room, send, onLeave, onRules, conn, notice }: Pick<TableProps, "room" | "send" | "onLeave" | "onRules" | "conn" | "notice">) {
+  const toast = useToast(notice);
   const host = room.hostUid === room.you;
   const seated = room.players.filter(Boolean).length;
   const { name: game, min, max, modes } = GAMES[room.game];
@@ -172,7 +173,7 @@ function Lobby({ room, send, onLeave, onRules, conn }: { room: RoomView; send: S
           ) : (
             <div key={i} className="seat empty">
               <span className="avatar" />
-              <span>Waiting…</span>
+              <span>Empty</span>
             </div>
           ),
         )}
@@ -188,6 +189,7 @@ function Lobby({ room, send, onLeave, onRules, conn }: { room: RoomView; send: S
         )}
         {room.quick && <p className="fine">Quick test: shortest game, short timers</p>}
       </div>
+      {toast.text && <div className="toast" role="alert">{toast.text}</div>}
     </main>
   );
 }
