@@ -15,6 +15,8 @@ import {
   type CallbreakState,
 } from "./callbreak.ts";
 
+const everyoneReady = (s: CallbreakState, rng: ReturnType<typeof seededRandom>) => [0, 1, 2, 3].reduce((x, seat) => apply(x, seat, { type: "ready" }, rng), s);
+
 /** Plays a whole game with random legal moves, checking invariants after every move. */
 function playOut(mode: "bid" | "nobid", seed: number) {
   const rng = seededRandom(seed);
@@ -23,7 +25,7 @@ function playOut(mode: "bid" | "nobid", seed: number) {
   let moves = 0;
   while (s.phase !== "gameOver") {
     trumpsSeen.add(s.trump);
-    if (s.phase === "roundOver") {
+    if (s.phase === "roundOver" || s.phase === "looking") {
       for (let seat = 0; seat < 4; seat++) s = apply(s, seat, { type: "ready" }, rng);
       continue;
     }
@@ -73,7 +75,7 @@ test("the trump is spread across all four suits and changes between rounds", () 
   let changed = 0;
   for (let seed = 1; seed <= 4000; seed++) {
     const rng = seededRandom(seed);
-    let s = newGame("nobid", rng);
+    let s = everyoneReady(newGame("nobid", rng), rng);
     counts[s.trump]++;
     const first = s.trump;
     // Finish round 1 quickly and look at round 2's trump.
@@ -138,7 +140,7 @@ test("bids are 1 to 13, in turn, and only in bidding mode", () => {
   assert.throws(() => apply(s, 0, { type: "bid", tricks: 14 }, rng), /between 1 and 13/);
   assert.equal(apply(s, 0, { type: "bid", tricks: 13 }, rng).bids[0], 13);
   const nb = newGame("nobid", rng, 3);
-  assert.equal(nb.phase, "playing");
+  assert.equal(nb.phase, "looking");
   assert.throws(() => apply(nb, 0, { type: "bid", tricks: 3 }, rng), RuleError);
 });
 
@@ -159,7 +161,7 @@ test("timeout moves are always legal", () => {
     const rng = seededRandom(seed);
     let s = newGame(seed % 2 ? "bid" : "nobid", rng);
     while (s.phase !== "gameOver") {
-      if (s.phase === "roundOver") {
+      if (s.phase === "roundOver" || s.phase === "looking") {
         for (let seat = 0; seat < 4; seat++) s = apply(s, seat, timeoutAction(s, seat), rng);
         continue;
       }
@@ -171,8 +173,40 @@ test("timeout moves are always legal", () => {
 
 test("a short game for quick local testing ends after its set number of rounds", () => {
   const rng = seededRandom(5);
-  let s = newGame("nobid", rng, 0, 1);
+  let s = everyoneReady(newGame("nobid", rng, 0, 1), rng);
   while (s.phase === "playing") s = apply(s, s.turn, timeoutAction(s, s.turn), rng);
   assert.equal(s.phase, "gameOver");
   assert.equal(s.results.length, 1);
+});
+
+test("without bidding, play opens only when all four players are ready, every round", () => {
+  const rng = seededRandom(21);
+  let s = newGame("nobid", rng);
+  for (let round = 1; round <= 2; round++) {
+    assert.equal(s.round, round);
+    assert.equal(s.phase, "looking");
+    const hands = structuredClone(s.hands);
+    for (const seat of [2, 0, 3]) {
+      s = apply(s, seat, { type: "ready" }, rng);
+      s = apply(s, seat, { type: "ready" }, rng); // tapping twice changes nothing
+      assert.equal(s.phase, "looking");
+      for (let i = 0; i < 4; i++) {
+        assert.deepEqual(legalPlays(s, i), []);
+        assert.throws(() => apply(s, i, { type: "play", card: s.hands[i][0] }, rng), RuleError);
+      }
+    }
+    assert.equal(viewFor(s, 1).hand.length, 13, "the last player can still see all their cards");
+    s = apply(s, 1, { type: "ready" }, rng);
+    assert.equal(s.phase, "playing");
+    assert.deepEqual(s.hands, hands, "the same cards");
+    assert.equal(s.turn, (s.dealer + 1) % 4);
+    assert.deepEqual(s.ready, [false, false, false, false]);
+    assert.throws(() => apply(s, 1, { type: "ready" }, rng), RuleError);
+    while (s.phase === "playing") s = apply(s, s.turn, timeoutAction(s, s.turn), rng);
+    s = everyoneReady(s, rng);
+  }
+});
+
+test("with bidding, calling opens straight after the deal", () => {
+  assert.equal(newGame("bid", seededRandom(3)).phase, "bidding");
 });

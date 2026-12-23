@@ -9,6 +9,7 @@ import { GAMES, isGameId, isModeOf, type GameId } from "../../engine/games.ts";
 import { ENGINES, type GameState } from "../../engine/registry.ts";
 import {
   QUICK_TIMING,
+  READY_VERSION,
   TIMING,
   type ClientMessage,
   type CreateOptions,
@@ -29,6 +30,8 @@ export interface Env {
 interface Seat extends Identity {
   /** When this player's last connection dropped, or null while they're connected. */
   awaySince: number | null;
+  /** The version of the app they're using, if it says. */
+  v?: number;
 }
 
 interface RoomRecord {
@@ -130,6 +133,7 @@ export class Room extends DurableObject<Env> {
       return ws.close(4001, "auth");
     }
     const now = Date.now();
+    const sitting: Seat = { ...id, awaySince: null, v: typeof msg.v === "number" ? msg.v : 0 };
 
     // A host who reconnects may ask to create their own table again: that's just coming back to it.
     if (msg.create && this.room?.hostUid !== id.uid) {
@@ -146,7 +150,7 @@ export class Room extends DurableObject<Env> {
         mode: opts.mode,
         quick: opts.quick === true && this.env.DEV_AUTH === "1",
         hostUid: id.uid,
-        seats: Array.from({ length: GAMES[opts.game].max }, (_, i) => (i === 0 ? { ...id, awaySince: null } : null)),
+        seats: Array.from({ length: GAMES[opts.game].max }, (_, i) => (i === 0 ? sitting : null)),
         status: "lobby",
         state: null,
         deadline: null,
@@ -169,7 +173,7 @@ export class Room extends DurableObject<Env> {
       const mine = room.seats.findIndex((s) => s?.uid === id.uid);
       if (mine >= 0) {
         // Coming back: same seat, same cards. If the game was waiting for them, their time starts again.
-        room.seats[mine] = { ...id, awaySince: null };
+        room.seats[mine] = sitting;
         this.refreshDeadline(room);
       } else if (room.status !== "lobby") {
         this.fail(ws, "started", "This game has already started.");
@@ -180,7 +184,7 @@ export class Room extends DurableObject<Env> {
           this.fail(ws, "full", "This table is full.");
           return ws.close(4003, "full");
         }
-        room.seats[empty] = { ...id, awaySince: null };
+        room.seats[empty] = sitting;
       }
       room.lastActive = now;
     }
@@ -259,6 +263,7 @@ export class Room extends DurableObject<Env> {
    * clock stops: their held seats have their own timer.
    */
   private refreshDeadline(room: RoomRecord) {
+    this.readyOldApps(room);
     const s = room.state;
     if (room.status !== "playing" || !s) {
       room.deadline = null;
@@ -269,10 +274,21 @@ export class Room extends DurableObject<Env> {
     const fresh = key !== room.turnKey;
     room.turnKey = key;
     const now = Date.now();
-    if (s.phase === "roundOver") {
+    // Play waits for everyone to say they're ready, however long they look at their cards.
+    if (s.phase === "looking") room.deadline = null;
+    else if (s.phase === "roundOver") {
       if (fresh || !room.deadline) room.deadline = now + this.timing.roundBreak;
     } else if (!engine.waiting(s).some((i) => !room.seats[i]?.awaySince)) room.deadline = null;
     else if (fresh || !room.deadline) room.deadline = now + this.timing.turn;
+  }
+
+  /** An app from before the Ready button has no way to say it, so it never holds the table up. */
+  private readyOldApps(room: RoomRecord) {
+    for (let i = 0; i < room.seats.length; i++) {
+      const s = room.state;
+      if (room.status !== "playing" || s?.phase !== "looking") return;
+      if ((room.seats[i]?.v ?? 0) < READY_VERSION && !s.ready[i]) room.state = ENGINES[room.game].apply(s, i, { type: "ready" }, secureRandom);
+    }
   }
 
   private async leave(uid: string) {

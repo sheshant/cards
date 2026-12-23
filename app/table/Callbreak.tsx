@@ -6,7 +6,7 @@ import { MAX_BID, totals, winners, type CallbreakView } from "@/engine/callbreak
 import type { RoomView } from "@/engine/protocol.ts";
 import { sfx } from "@/lib/audio";
 import { vibrate } from "@/lib/haptics";
-import { Avatar, cardName, formatPoints } from "../ui/bits";
+import { Avatar, CardImg, cardName, formatPoints } from "../ui/bits";
 import { MeBar, NextButton, Opponent, TableFrame, TurnBanner, useSeats, useToast, useTurnAlert, type TableProps } from "./common";
 import { Hand, POS, Trick, usePick, useTrick } from "./trick";
 
@@ -31,7 +31,9 @@ export default function CallbreakTable(p: TableProps) {
   // Each round (and each rematch) gets a key; the trump reveal shows until it's dismissed for that key.
   const roundKey = `${s.round}-${s.trump}-${s.redeals}`;
   const [revealDone, setRevealDone] = useState<string | null>(null);
-  const reveal = revealDone !== roundKey && (s.phase === "bidding" || s.phase === "playing");
+  const reveal = revealDone !== roundKey && (s.phase === "looking" || s.phase === "bidding" || s.phase === "playing");
+  const looking = s.phase === "looking" && !over;
+  const unready = looking ? s.ready.flatMap((r, i) => (r ? [] : [i])) : [];
   useEffect(() => {
     if (s.phase === "gameOver" || s.phase === "roundOver") return;
     sfx("shuffle");
@@ -64,7 +66,7 @@ export default function CallbreakTable(p: TableProps) {
         </span>
       }
       toast={toast.text}
-      waiting={waitingSeat === null ? [] : [waitingSeat]}
+      waiting={looking ? unready : waitingSeat === null ? [] : [waitingSeat]}
       standings={
         s.phase === "gameOver" && !showLast
           ? {
@@ -90,7 +92,9 @@ export default function CallbreakTable(p: TableProps) {
           const turn = waitingSeat === seat;
           return (
             <Opponent key={rel} room={room} seat={seat} className={POS[rel]} secs={turn ? secs : null} total={turnSecs}>
-              {s.phase === "bidding" && s.bids[seat] === null ? (
+              {looking ? (
+                <span className={`bubble ${s.ready[seat] ? "gold" : ""}`}>{s.ready[seat] ? "Ready" : "Looking"}</span>
+              ) : s.phase === "bidding" && s.bids[seat] === null ? (
                 <span className={`bubble ${turn ? "gold" : ""}`}>{turn ? "Calling…" : "Waiting"}</span>
               ) : (
                 <span className="tally" aria-label={s.mode === "bid" ? `${s.won[seat]} tricks won of ${s.bids[seat]} called` : `${s.won[seat]} tricks won`}><b>{tally(seat)}</b> {s.mode === "bid" ? "won/call" : "tricks"}</span>
@@ -123,6 +127,15 @@ export default function CallbreakTable(p: TableProps) {
         </div>
       )}
 
+      {looking && !reveal && (
+        <LookPanel
+          s={s}
+          ready={s.ready[me]}
+          waitingFor={unready.filter((i) => i !== me).map(name)}
+          onReady={() => { move({ type: "ready" }); vibrate("tap"); }}
+        />
+      )}
+
       {reveal && !over && (
         <div className="reveal" role="status" onClick={() => setRevealDone(roundKey)}>
           <div className="medallion">
@@ -148,6 +161,25 @@ export default function CallbreakTable(p: TableProps) {
         </>
       )}
     </TableFrame>
+  );
+}
+
+/** Before play without bidding: every card face in full, until all four players say they're ready. */
+function LookPanel({ s, ready, waitingFor, onReady }: { s: CallbreakView; ready: boolean; waitingFor: string[]; onReady: () => void }) {
+  const others = waitingFor.length > 1 ? `${waitingFor.slice(0, -1).join(", ")} and ${waitingFor.at(-1)}` : waitingFor[0];
+  const trumps = s.hand.filter((c) => c.endsWith(s.trump)).length;
+  return (
+    <div className="sheet look" role="dialog" aria-labelledby="look-title">
+      <h3 id="look-title">Your cards</h3>
+      <p>{SUIT_NAMES[s.trump]} are trumps. You have {trumps}.</p>
+      <ul className="look-cards">
+        {s.hand.map((c) => (
+          <li key={c} className={c.endsWith(s.trump) ? "trump" : ""}><CardImg card={c} /></li>
+        ))}
+      </ul>
+      <button className="btn btn-primary" disabled={ready} onClick={onReady}>{ready ? `Waiting for ${others ?? "the others"}` : "I'm ready"}</button>
+      <p className="center look-note" role="status">{ready || others ? "Play starts when everyone is ready." : "Everyone else is ready."}</p>
+    </div>
   );
 }
 

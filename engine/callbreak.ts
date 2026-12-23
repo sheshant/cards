@@ -7,7 +7,8 @@
 // - Relaxed play: follow the suit led if you can; if you can't, you must play a trump if you have
 //   one (it needn't beat an earlier trump); otherwise play anything.
 // - "bid" mode: everyone calls 1..13 tricks. Make it: call + 0.1 per extra trick. Miss it: −call.
-// - "nobid" mode: 1 point per trick.
+// - "nobid" mode: 1 point per trick. There is no calling step to study your cards in, so after
+//   the deal everyone looks at their hand and play opens only once all four say they're ready.
 // Scores are kept in tenths (integers) so 3.2 is stored as 32 and never suffers rounding.
 
 import { type Card, type Rng, type Suit, SUITS, makeDeck, rankOf, shuffle, sortHand, suitOf } from "./cards.ts";
@@ -31,7 +32,7 @@ export interface RoundResult {
   points: number[];
 }
 
-export type Phase = "bidding" | "playing" | "roundOver" | "gameOver";
+export type Phase = "looking" | "bidding" | "playing" | "roundOver" | "gameOver";
 
 export interface CallbreakState {
   mode: Mode;
@@ -50,6 +51,7 @@ export interface CallbreakState {
   turn: number;
   lastTrick: { cards: Played[]; winner: number } | null;
   results: RoundResult[];
+  /** Who has tapped Ready: before play while looking at their cards, and between rounds. */
   ready: boolean[];
 }
 
@@ -77,7 +79,7 @@ function deal(base: Pick<CallbreakState, "mode" | "rounds" | "round" | "dealer" 
     ...base,
     trump,
     redeals,
-    phase: base.mode === "bid" ? "bidding" : "playing",
+    phase: base.mode === "bid" ? "bidding" : "looking",
     hands,
     bids: Array(SEATS).fill(null),
     won: Array(SEATS).fill(0),
@@ -182,9 +184,12 @@ export function apply(state: CallbreakState, seat: number, action: CallbreakActi
       return s;
     }
     case "ready": {
-      if (s.phase !== "roundOver") throw new RuleError("The round isn't over yet.");
+      if (s.phase !== "roundOver" && s.phase !== "looking") throw new RuleError("The round isn't over yet.");
       s.ready[seat] = true;
-      if (s.ready.every(Boolean)) return deal({ mode: s.mode, rounds: s.rounds, round: s.round + 1, dealer: next(s.dealer), results: s.results }, rng);
+      if (!s.ready.every(Boolean)) return s;
+      if (s.phase === "roundOver") return deal({ mode: s.mode, rounds: s.rounds, round: s.round + 1, dealer: next(s.dealer), results: s.results }, rng);
+      s.phase = "playing";
+      s.ready = Array(SEATS).fill(false);
       return s;
     }
     default:
@@ -192,7 +197,7 @@ export function apply(state: CallbreakState, seat: number, action: CallbreakActi
   }
 }
 
-/** Who the game is waiting on, or null when nobody in particular (e.g. between rounds). */
+/** Whose turn it is, or null when it's nobody's (looking at cards, or between rounds). */
 export function waitingOn(state: CallbreakState): number | null {
   return state.phase === "bidding" || state.phase === "playing" ? state.turn : null;
 }
@@ -203,7 +208,7 @@ export function waitingOn(state: CallbreakState): number | null {
  */
 export function timeoutAction(state: CallbreakState, seat: number): CallbreakAction {
   if (state.phase === "bidding") return { type: "bid", tricks: 1 };
-  if (state.phase === "roundOver") return { type: "ready" };
+  if (state.phase === "roundOver" || state.phase === "looking") return { type: "ready" };
   const legal = legalPlays(state, seat);
   const lowest = legal.reduce((a, b) => (rankOf(b) < rankOf(a) ? b : a));
   return { type: "play", card: lowest };

@@ -425,3 +425,69 @@ test("a host who reconnects with their first request gets their own table back; 
   assert.equal(other.errors[0].code, "taken");
   back.close();
 });
+
+// ---------- Callbreak without bidding: look at your cards first ----------
+async function lookTable(versions: (number | undefined)[]) {
+  const c = code();
+  const sit = (i: number, create?: object) => new Player(NAMES[i], c, create, ORIGIN, `dev:${NAMES[i]}`, versions[i]);
+  const all = [sit(0, { game: "callbreak", mode: "nobid", quick: true })];
+  await all[0].until((p) => p.room, "room created");
+  for (let i = 1; i < 4; i++) {
+    all.push(sit(i));
+    await all[i].until((q) => q.room, "joined");
+  }
+  await all[0].until((p) => p.room!.players.every(Boolean), "four seated");
+  all[0].send({ t: "start" });
+  for (const p of all) await p.until((q) => q.room!.state, "deal");
+  return { c, all };
+}
+
+test("play waits, with no time limit, until all four players are ready", async () => {
+  const { all } = await lookTable([3, 3, 3, 3]);
+  const [host] = all;
+  assert.equal(host.cb.phase, "looking");
+  assert.equal(host.room!.deadline, null, "no clock while looking");
+  for (const p of all) assert.equal(p.cb.hand.length, 13);
+  noLeaks(all, (p) => p.cb.hand);
+  const first = all.find((p) => p.room!.seat === host.cb.turn)!;
+  first.send({ t: "move", action: { type: "play", card: first.cb.hand[0] } });
+  await first.until((p) => p.errors.length, "early card refused");
+  assert.match(first.errors[0].message, /isn't time to play/);
+  for (const p of all.slice(0, 3)) await act(all, p, { type: "ready" });
+  // Longer than the quick 5-second turn: the last player isn't hurried or skipped.
+  await new Promise((r) => setTimeout(r, 6_500));
+  assert.equal(host.cb.phase, "looking");
+  assert.deepEqual(host.cb.ready, [true, true, true, false]);
+  await act(all, all[3], { type: "ready" });
+  assert.equal(host.cb.phase, "playing");
+  assert.ok(host.room!.deadline, "the first turn's clock starts");
+  await playToEnd(all);
+  all.forEach((p) => p.close());
+});
+
+test("players on an older app, with no Ready button, don't hold the table up", async () => {
+  const { all } = await lookTable([3, 2, undefined, 3]);
+  assert.deepEqual(all[0].cb.ready, [false, true, true, false]);
+  await act(all, all[0], { type: "ready" });
+  await act(all, all[3], { type: "ready" });
+  assert.equal(all[0].cb.phase, "playing");
+  all.forEach((p) => p.close());
+});
+
+test("a player who drops out while looking comes back to the same cards; if they don't, the game ends", async () => {
+  const { c, all } = await lookTable([3, 3, 3, 3]);
+  const [host] = all;
+  for (const p of all.slice(0, 3)) await act(all, p, { type: "ready" });
+  const hand = all[3].cb.hand.slice();
+  all[3].close();
+  await host.until((p) => !p.room!.players[3]!.connected, "away");
+  assert.equal(host.cb.phase, "looking");
+  const back = new Player(NAMES[3], c, undefined, ORIGIN, `dev:${NAMES[3]}`, 3);
+  await back.until((p) => p.room?.state, "rejoined");
+  assert.deepEqual(back.cb.hand, hand);
+  assert.deepEqual(back.cb.ready, [true, true, true, false]);
+  back.close();
+  await host.until((p) => p.room!.status === "ended", "game ended", 15_000);
+  assert.equal(host.room!.endReason, "Kabir left the game");
+  all.slice(0, 3).forEach((p) => p.close());
+});

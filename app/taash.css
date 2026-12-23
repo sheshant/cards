@@ -281,6 +281,18 @@ input[type="range"] { width: 120px; accent-color: var(--accent); height: 32px; }
 .banner { position: absolute; left: 50%; top: max(env(safe-area-inset-top), 10px); transform: translateX(-50%); z-index: 9; padding: 8px 16px; border-radius: 999px; background: var(--surface); color: var(--on-surface); font-weight: 600; font-size: 14px; box-shadow: 0 6px 20px rgba(0, 0, 0, .35); white-space: nowrap; }
 .toast { position: absolute; left: 20px; right: 20px; bottom: 150px; z-index: 8; padding: 12px 16px; border-radius: 14px; background: var(--surface); color: var(--on-surface); font-weight: 600; text-align: center; box-shadow: 0 10px 30px rgba(0, 0, 0, .4); animation: drop-in .2s ease-out; }
 
+/* Callbreak without bidding: all 13 cards in full before play starts. */
+.sheet.look { padding-top: 18px; }
+.look-cards { list-style: none; margin: 14px auto 0; padding: 0; max-width: 380px; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.look-cards li { width: calc((100% - 32px) / 5); }
+.look-cards img { display: block; width: 100%; aspect-ratio: 5 / 7; border-radius: 6px; background: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .3); }
+.look-cards .trump img { box-shadow: 0 0 0 2.5px var(--accent), 0 2px 6px rgba(0, 0, 0, .3); }
+.sheet .look-note { margin-top: 10px; }
+/* Short screens: two rows of smaller cards, still whole. */
+@media (max-height: 620px) { .look-cards { max-width: 430px; gap: 6px; } .look-cards li { width: calc((100% - 36px) / 7); } }
+/* A phone held sideways: leave the top bar in reach. */
+@media (max-height: 460px) { .sheet.look { padding: 12px 20px 14px; } .look-cards { max-width: 350px; margin-top: 8px; } .sheet.look .btn { min-height: 44px; margin-top: 10px; } .sheet.look .look-note { display: none; } }
+
 /* Trump reveal */
 .reveal { position: absolute; inset: 0; z-index: 8; display: grid; place-content: center; justify-items: center; text-align: center; padding: 20px; background: var(--veil); animation: fade .25s ease-out; }
 @keyframes fade { from { opacity: 0; } }

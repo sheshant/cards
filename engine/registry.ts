@@ -39,10 +39,11 @@ const callbreak: GameEngine<cb.CallbreakState, cb.CallbreakAction, cb.CallbreakV
   },
   apply: cb.apply,
   waiting(s) {
+    if (s.phase === "looking") return s.ready.flatMap((r, i) => (r ? [] : [i]));
     const w = cb.waitingOn(s);
     return w === null ? [] : [w];
   },
-  turnKey: (s) => (between(s.phase) ? `${s.round}-${s.phase}` : `${s.round}-${s.phase}-${s.turn}-${s.won.join()}-${s.trick.length}`),
+  turnKey: (s) => (between(s.phase) || s.phase === "looking" ? `${s.round}-${s.phase}` : `${s.round}-${s.phase}-${s.turn}-${s.won.join()}-${s.trick.length}`),
   timeout: (s, seat, rng) => cb.apply(s, seat, cb.timeoutAction(s, seat), rng),
   view: cb.viewFor,
 };

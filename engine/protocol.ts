@@ -5,8 +5,12 @@ import type { GameAction, GameView } from "./registry.ts";
 
 export type { GameId };
 
-/** Sent when connecting. Apps from before Hearts, Teen Patti and Rummy don't send it. */
-export const CLIENT_VERSION = 2;
+/**
+ * Sent when connecting. Apps from before Hearts, Teen Patti and Rummy don't send it; 3 added the
+ * Ready button before play in Callbreak without bidding.
+ */
+export const CLIENT_VERSION = 3;
+export const READY_VERSION = 3;
 
 /** Times, in milliseconds. The server can shorten them only in local quick tests. */
 export const TIMING = {

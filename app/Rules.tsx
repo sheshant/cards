@@ -21,6 +21,7 @@ const RULES: Record<GameId, { title: string; body: React.ReactNode }> = {
 <h3>The trump suit</h3>
 <p>Before each deal the game picks a trump suit at random, and it changes every round. Any trump beats any card of another suit.</p>
 <p>If someone is dealt no trumps at all, the cards are dealt again with the same trump.</p>
+<p>Without bidding, you then see all 13 of your cards. Play starts only when all four players have tapped <b>I&apos;m ready</b>.</p>
 </section>
 <section className="rsec">
 <h3>Playing a trick</h3>
