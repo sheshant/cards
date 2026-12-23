@@ -7,6 +7,7 @@ const BASE = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
 
 /** Jacks, queens and kings are WebP pictures; the rest are small SVGs. */
 export function cardSrc(card: Card) {
+  if (card === "JOKER") return `${BASE}/cards/JOKER.svg`;
   const face = rankOf(card) >= 11 && rankOf(card) <= 13;
   return `${BASE}/cards/${card}.${face ? "webp" : "svg"}`;
 }
@@ -23,11 +24,11 @@ export function CardImg({ card, className, style }: { card: Card; className?: st
   return <img src={cardSrc(card)} alt={cardName(card)} className={className} style={style} draggable={false} />;
 }
 
-const COLOURS = ["#f2c14e", "#8fc1e8", "#e7a0b4", "#b7d48a"];
+const COLOURS = ["#f2c14e", "#8fc1e8", "#e7a0b4", "#b7d48a", "#c9b4f0", "#f0b48a"];
 export function Avatar({ name, photo, seat, away, className = "" }: { name: string; photo?: string | null; seat: number; away?: boolean; className?: string }) {
   const [broken, setBroken] = useState(false);
   return (
-    <span className={`avatar ${away ? "away" : ""} ${className}`} style={{ "--c": COLOURS[seat % 4] } as React.CSSProperties} aria-hidden>
+    <span className={`avatar ${away ? "away" : ""} ${className}`} style={{ "--c": COLOURS[seat % COLOURS.length] } as React.CSSProperties} aria-hidden>
       {photo && !broken ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={photo} alt="" referrerPolicy="no-referrer" onError={() => setBroken(true)} />

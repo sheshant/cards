@@ -1,8 +1,12 @@
 // Messages between the app and the game server, shared so both sides agree.
 
-import type { CallbreakAction, CallbreakView, Mode } from "./callbreak.ts";
+import type { GameId } from "./games.ts";
+import type { GameAction, GameView } from "./registry.ts";
 
-export type GameId = "callbreak";
+export type { GameId };
+
+/** Sent when connecting. Apps from before Hearts, Teen Patti and Rummy don't send it. */
+export const CLIENT_VERSION = 2;
 
 /** Times, in milliseconds. The server can shorten them only in local quick tests. */
 export const TIMING = {
@@ -21,16 +25,16 @@ export const QUICK_TIMING = { turn: 5_000, hold: 6_000, roundBreak: 3_000, idle:
 
 export interface CreateOptions {
   game: GameId;
-  mode: Mode;
-  /** Local quick test only (1 round, short timers). The live server ignores it. */
+  mode: string;
+  /** Local quick test only (shortest game, short timers). The live server ignores it. */
   quick?: boolean;
 }
 
 export type ClientMessage =
-  | { t: "hello"; token: string; create?: CreateOptions }
-  | { t: "mode"; mode: Mode }
+  | { t: "hello"; token: string; create?: CreateOptions; v?: number }
+  | { t: "mode"; mode: string }
   | { t: "start" }
-  | { t: "move"; action: CallbreakAction }
+  | { t: "move"; action: GameAction }
   | { t: "rematch" }
   | { t: "leave" };
 
@@ -50,14 +54,14 @@ export interface RoomView {
   rev: number;
   code: string;
   game: GameId;
-  mode: Mode;
+  mode: string;
   status: RoomStatus;
   hostUid: string;
   you: string;
   /** Your seat, or -1 if you aren't seated. */
   seat: number;
   players: (PlayerInfo | null)[];
-  state: CallbreakView | null;
+  state: GameView | null;
   /** When the current turn (or round break) times out. */
   deadline: number | null;
   /** The server's clock, so the app can show countdowns correctly. */

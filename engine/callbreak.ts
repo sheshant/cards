@@ -11,6 +11,7 @@
 // Scores are kept in tenths (integers) so 3.2 is stored as 32 and never suffers rounding.
 
 import { type Card, type Rng, type Suit, SUITS, makeDeck, rankOf, shuffle, sortHand, suitOf } from "./cards.ts";
+import { RuleError } from "./errors.ts";
 
 export type Mode = "bid" | "nobid";
 export const SEATS = 4;
@@ -54,8 +55,7 @@ export interface CallbreakState {
 
 export type CallbreakAction = { type: "bid"; tricks: number } | { type: "play"; card: Card } | { type: "ready" };
 
-/** A move that breaks the rules. The message is shown to the player. */
-export class RuleError extends Error {}
+export { RuleError };
 
 const next = (seat: number) => (seat + 1) % SEATS;
 

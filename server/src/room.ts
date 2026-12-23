@@ -3,19 +3,10 @@
 // the game is over or the room has been idle.
 
 import { DurableObject } from "cloudflare:workers";
-import { isCard, secureRandom } from "../../engine/cards.ts";
-import {
-  apply,
-  newGame,
-  RuleError,
-  SEATS,
-  timeoutAction,
-  viewFor,
-  waitingOn,
-  type CallbreakAction,
-  type CallbreakState,
-  type Mode,
-} from "../../engine/callbreak.ts";
+import { secureRandom } from "../../engine/cards.ts";
+import { RuleError } from "../../engine/errors.ts";
+import { GAMES, isGameId, isModeOf, type GameId } from "../../engine/games.ts";
+import { ENGINES, type GameState } from "../../engine/registry.ts";
 import {
   QUICK_TIMING,
   TIMING,
@@ -43,14 +34,17 @@ interface Seat extends Identity {
 interface RoomRecord {
   rev: number;
   code: string;
-  game: "callbreak";
-  mode: Mode;
+  game: GameId;
+  mode: string;
   quick: boolean;
   hostUid: string;
+  /** In the lobby, one entry per chair (null if empty). Once play starts, only the players. */
   seats: (Seat | null)[];
   status: RoomStatus;
-  state: CallbreakState | null;
+  state: GameState | null;
   deadline: number | null;
+  /** Which decision the deadline is for, so the timer restarts only when a new one begins. */
+  turnKey?: string | null;
   lastActive: number;
   endedAt: number | null;
   endReason: string | null;
@@ -65,8 +59,6 @@ interface Attachment {
 const MAX_MESSAGE_BYTES = 2048;
 const RATE_WINDOW_MS = 5_000;
 const RATE_MAX = 25;
-
-const isMode = (m: unknown): m is Mode => m === "bid" || m === "nobid";
 
 export class Room extends DurableObject<Env> {
   private room: RoomRecord | null = null;
@@ -139,9 +131,10 @@ export class Room extends DurableObject<Env> {
     }
     const now = Date.now();
 
-    if (msg.create) {
+    // A host who reconnects may ask to create their own table again: that's just coming back to it.
+    if (msg.create && this.room?.hostUid !== id.uid) {
       const opts = msg.create as CreateOptions;
-      if (opts.game !== "callbreak" || !isMode(opts.mode)) return this.fail(ws, "bad-request", "Unknown game.");
+      if (!isGameId(opts.game) || !isModeOf(opts.game, opts.mode)) return this.fail(ws, "bad-request", "Unknown game.");
       if (this.room) {
         this.fail(ws, "taken", "That code is in use.");
         return ws.close(4009, "taken");
@@ -153,7 +146,7 @@ export class Room extends DurableObject<Env> {
         mode: opts.mode,
         quick: opts.quick === true && this.env.DEV_AUTH === "1",
         hostUid: id.uid,
-        seats: [{ ...id, awaySince: null }, null, null, null],
+        seats: Array.from({ length: GAMES[opts.game].max }, (_, i) => (i === 0 ? { ...id, awaySince: null } : null)),
         status: "lobby",
         state: null,
         deadline: null,
@@ -168,11 +161,16 @@ export class Room extends DurableObject<Env> {
         this.fail(ws, "not-found", "There's no game with that code. Check the number and try again.");
         return ws.close(4004, "not-found");
       }
+      if (room.game !== "callbreak" && !(typeof msg.v === "number" && msg.v >= 2)) {
+        // An app from before this game was added can't show it.
+        this.fail(ws, "not-found", `This table is playing ${GAMES[room.game].name}. Get the latest version of Taash to join.`);
+        return ws.close(4004, "old-app");
+      }
       const mine = room.seats.findIndex((s) => s?.uid === id.uid);
       if (mine >= 0) {
-        // Coming back: same seat, same cards.
+        // Coming back: same seat, same cards. If the game was waiting for them, their time starts again.
         room.seats[mine] = { ...id, awaySince: null };
-        if (room.state && waitingOn(room.state) === mine && room.status === "playing") room.deadline = now + this.timing.turn;
+        this.refreshDeadline(room);
       } else if (room.status !== "lobby") {
         this.fail(ws, "started", "This game has already started.");
         return ws.close(4003, "started");
@@ -199,20 +197,22 @@ export class Room extends DurableObject<Env> {
 
     switch (msg.t) {
       case "mode":
-        if (!isHost || room.status !== "lobby" || !isMode(msg.mode)) return this.fail(ws, "bad-request", "Only the host can change the mode before the game starts.");
+        if (!isHost || room.status !== "lobby" || !isModeOf(room.game, msg.mode)) return this.fail(ws, "bad-request", "Only the host can change the mode before the game starts.");
         room.mode = msg.mode;
         break;
       case "start":
         if (!isHost || room.status !== "lobby") return this.fail(ws, "bad-request", "Only the host can start the game.");
-        if (room.seats.some((s) => !s || s.awaySince)) return this.fail(ws, "bad-request", "The game needs 4 players at the table.");
+        if (room.seats.filter(Boolean).length < GAMES[room.game].min) return this.fail(ws, "bad-request", `The game needs ${GAMES[room.game].min} players at the table.`);
+        if (room.seats.some((s) => s?.awaySince)) return this.fail(ws, "bad-request", "Wait for everyone to reconnect.");
         this.startGame(room);
         break;
       case "move": {
         if (room.status !== "playing" || !room.state || seat < 0) return this.fail(ws, "rule", "There's no game in progress.");
-        const action = parseAction(msg.action);
+        const engine = ENGINES[room.game];
+        const action = msg.action && typeof msg.action === "object" ? engine.parse(msg.action as unknown as Record<string, unknown>) : null;
         if (!action) return this.fail(ws, "bad-request", "Unknown move.");
         try {
-          room.state = apply(room.state, seat, action, secureRandom);
+          room.state = engine.apply(room.state, seat, action, secureRandom);
         } catch (e) {
           if (e instanceof RuleError) return this.fail(ws, "rule", e.message);
           throw e;
@@ -235,11 +235,13 @@ export class Room extends DurableObject<Env> {
   }
 
   private startGame(room: RoomRecord) {
-    room.state = newGame(room.mode, secureRandom, undefined, room.quick ? 1 : undefined);
+    room.seats = room.seats.filter((s) => s !== null);
+    room.state = ENGINES[room.game].start(room.seats.length, room.mode, room.quick, secureRandom);
     room.status = "playing";
     room.endedAt = null;
     room.endReason = null;
     room.rematch = [];
+    room.turnKey = null;
     this.refreshDeadline(room);
   }
 
@@ -251,20 +253,26 @@ export class Room extends DurableObject<Env> {
     this.refreshDeadline(room);
   }
 
-  /** Every turn gets a fresh full timer; between rounds there's a short break. */
+  /**
+   * Every new decision gets a full timer, and between hands there's a short break. Moves that don't
+   * end the turn leave the clock running. If everyone the game is waiting for has dropped out, the
+   * clock stops: their held seats have their own timer.
+   */
   private refreshDeadline(room: RoomRecord) {
     const s = room.state;
     if (room.status !== "playing" || !s) {
       room.deadline = null;
       return;
     }
+    const engine = ENGINES[room.game];
+    const key = engine.turnKey(s);
+    const fresh = key !== room.turnKey;
+    room.turnKey = key;
     const now = Date.now();
-    if (s.phase === "roundOver") room.deadline = now + this.timing.roundBreak;
-    else {
-      const w = waitingOn(s);
-      // A dropped player's turn waits for them; their held seat has its own timer.
-      room.deadline = w !== null && !room.seats[w]?.awaySince ? now + this.timing.turn : null;
-    }
+    if (s.phase === "roundOver") {
+      if (fresh || !room.deadline) room.deadline = now + this.timing.roundBreak;
+    } else if (!engine.waiting(s).some((i) => !room.seats[i]?.awaySince)) room.deadline = null;
+    else if (fresh || !room.deadline) room.deadline = now + this.timing.turn;
   }
 
   private async leave(uid: string) {
@@ -326,7 +334,7 @@ export class Room extends DurableObject<Env> {
     if ((room.status === "ended" && room.endedAt && now >= room.endedAt + t.endedKeep) || now >= room.lastActive + t.idle) {
       return this.destroy(room.status === "ended" ? "This game has closed." : "This room closed after a long time without play.");
     }
-    for (let i = 0; i < SEATS; i++) {
+    for (let i = 0; i < room.seats.length; i++) {
       const s = room.seats[i];
       if (!s?.awaySince || now < s.awaySince + t.hold) continue;
       if (room.status === "lobby") {
@@ -336,15 +344,15 @@ export class Room extends DurableObject<Env> {
       }
     }
     if (room.status === "playing" && room.state && room.deadline && now >= room.deadline) {
-      const s = room.state;
+      const engine = ENGINES[room.game];
+      let s = room.state;
       if (s.phase === "roundOver") {
-        let next = s;
-        for (let i = 0; i < SEATS; i++) if (!next.ready[i] && next.phase === "roundOver") next = apply(next, i, { type: "ready" }, secureRandom);
-        room.state = next;
+        // Not everyone tapped Next: carry on without waiting any longer.
+        for (let i = 0; i < room.seats.length && s.phase === "roundOver"; i++) if (!s.ready[i]) s = engine.timeout(s, i, secureRandom);
       } else {
-        const w = waitingOn(s);
-        if (w !== null && !room.seats[w]?.awaySince) room.state = apply(s, w, timeoutAction(s, w), secureRandom);
+        for (const w of engine.waiting(s)) if (!room.seats[w]?.awaySince) s = engine.timeout(s, w, secureRandom);
       }
+      room.state = s;
       this.afterMove(room);
     }
     await this.commit();
@@ -407,7 +415,7 @@ export class Room extends DurableObject<Env> {
       players: room.seats.map((s) =>
         s ? { uid: s.uid, name: s.name, photo: s.photo, connected: !s.awaySince, holdUntil: s.awaySince ? s.awaySince + hold : null } : null,
       ),
-      state: room.state ? viewFor(room.state, seat) : null,
+      state: room.state ? ENGINES[room.game].view(room.state, seat) : null,
       deadline: room.deadline,
       now: Date.now(),
       endReason: room.endReason,
@@ -427,14 +435,4 @@ export class Room extends DurableObject<Env> {
   private fail(ws: WebSocket, code: ErrorCode, message: string) {
     this.send(ws, { t: "error", code, message });
   }
-}
-
-/** Only well-formed moves get as far as the rules. */
-function parseAction(a: unknown): CallbreakAction | null {
-  if (!a || typeof a !== "object") return null;
-  const m = a as Record<string, unknown>;
-  if (m.type === "bid" && Number.isInteger(m.tricks)) return { type: "bid", tricks: m.tricks as number };
-  if (m.type === "play" && isCard(m.card)) return { type: "play", card: m.card };
-  if (m.type === "ready") return { type: "ready" };
-  return null;
 }

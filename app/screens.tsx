@@ -1,14 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import type { Mode } from "@/engine/callbreak.ts";
+import { GAMES, GAME_IDS, type GameId, type ModeInfo } from "@/engine/games.ts";
 import { THEMES, type Settings } from "@/lib/settings";
 import { sfx } from "@/lib/audio";
 import { vibrate } from "@/lib/haptics";
 import { BackButton, CardImg } from "./ui/bits";
 import CodeInput from "./ui/CodeInput";
 import type { Player } from "./Taash";
-import type { RulesGame } from "./Rules";
 import { SERVER_URL } from "@/lib/useRoom";
 
 export function SignIn({ onSignIn, error }: { onSignIn: () => void; error: string | null }) {
@@ -19,7 +18,7 @@ export function SignIn({ onSignIn, error }: { onSignIn: () => void; error: strin
           {["JD", "QS", "KH", "AS"].map((c) => <CardImg key={c} card={c} />)}
         </div>
         <h1 className="brand big display">Taash</h1>
-        <p className="lede">Callbreak with your friends, wherever they are. Hearts, Teen Patti and Rummy are on the way.</p>
+        <p className="lede">Callbreak, Hearts, Teen Patti and Rummy with your friends, wherever they are.</p>
         <div className="bottom">
           {error && <p className="error-text" role="alert">{error}</p>}
           <button className="btn btn-google" onClick={onSignIn}>
@@ -45,13 +44,14 @@ const GearIcon = () => (
   </svg>
 );
 
-const SOON: { game: RulesGame; name: string; glyph: React.ReactNode; text: string }[] = [
-  { game: "hearts", name: "Hearts", glyph: <span style={{ color: "var(--heart)" }}>♥</span>, text: "4 players. Dodge the hearts and the queen of spades." },
-  { game: "teenpatti", name: "Teen Patti", glyph: "🂠", text: "2 to 6 players, three cards each, play chips only." },
-  { game: "rummy", name: "Rummy", glyph: <span style={{ fontSize: 30 }}>7♦</span>, text: "2 to 6 players. Make sequences and sets from 13 cards." },
-];
+const GLYPHS: Record<GameId, React.ReactNode> = {
+  callbreak: "♣",
+  hearts: <span style={{ color: "var(--heart)" }}>♥</span>,
+  teenpatti: <span className="glyph-cards"><i /><i /><i /></span>,
+  rummy: <span style={{ fontSize: 26 }}>7<span style={{ color: "var(--heart)" }}>♦</span></span>,
+};
 
-export function Home({ player, onCreate, onJoin, onSettings, onRules }: { player: Player; onCreate: () => void; onJoin: () => void; onSettings: () => void; onRules: (g: RulesGame) => void }) {
+export function Home({ player, onCreate, onJoin, onSettings }: { player: Player; onCreate: (g: GameId) => void; onJoin: () => void; onSettings: () => void }) {
   return (
     <main className="app">
       <div className="home-top">
@@ -63,20 +63,12 @@ export function Home({ player, onCreate, onJoin, onSettings, onRules }: { player
       </div>
       {!SERVER_URL && <p className="note" role="status">Taash is almost ready. Games open as soon as the game server is switched on.</p>}
       <div className="games">
-        <button className="game featured" onClick={onCreate} disabled={!SERVER_URL}>
-          <span className="glyph" aria-hidden>♣</span>
-          <span>
-            <h3>Callbreak</h3>
-            <p>4 players. A new trump suit every round, with or without bidding.</p>
-          </span>
-        </button>
-        {SOON.map((g) => (
-          <button key={g.game} className="game" onClick={() => onRules(g.game)} aria-label={`${g.name}: coming soon. Read the rules`}>
-            <span className="glyph" aria-hidden>{g.glyph}</span>
+        {GAME_IDS.map((id) => (
+          <button key={id} className="game" onClick={() => onCreate(id)} disabled={!SERVER_URL}>
+            <span className="glyph" aria-hidden>{GLYPHS[id]}</span>
             <span>
-              <h3>{g.name}</h3>
-              <p>{g.text}</p>
-              <span className="soon">Coming soon. Tap for the rules</span>
+              <h3>{GAMES[id].name}</h3>
+              <p>{GAMES[id].text}</p>
             </span>
           </button>
         ))}
@@ -88,14 +80,12 @@ export function Home({ player, onCreate, onJoin, onSettings, onRules }: { player
   );
 }
 
-export function ModeChoice({ mode, onChange, disabled }: { mode: Mode; onChange: (m: Mode) => void; disabled?: boolean }) {
-  const opts: { id: Mode; title: string; text: string }[] = [
-    { id: "bid", title: "With bidding", text: "Call how many tricks you'll win. Make your call to score it; miss and you lose it." },
-    { id: "nobid", title: "Without bidding", text: "Just play. Every trick you win is a point." },
-  ];
+/** The host's choices for a game. A game with only one way to play shows nothing. */
+export function ModeChoice({ modes, mode, onChange, disabled }: { modes: ModeInfo[]; mode: string; onChange: (m: string) => void; disabled?: boolean }) {
+  if (modes.length < 2) return null;
   return (
-    <div className="modes" role="radiogroup" aria-label="Game mode">
-      {opts.map((o) => (
+    <div className="modes" role="radiogroup" aria-label="Kind of game">
+      {modes.map((o) => (
         <button key={o.id} className="mode" role="radio" aria-checked={mode === o.id} disabled={disabled} onClick={() => onChange(o.id)}>
           <b>{o.title}</b>
           <p>{o.text}</p>
@@ -105,17 +95,23 @@ export function ModeChoice({ mode, onChange, disabled }: { mode: Mode; onChange:
   );
 }
 
-export function CreateRoom({ onBack, onCreate, onRules }: { onBack: () => void; onCreate: (m: Mode) => void; onRules: () => void }) {
-  const [mode, setMode] = useState<Mode>("bid");
+export function CreateRoom({ game, onBack, onCreate, onRules }: { game: GameId; onBack: () => void; onCreate: (mode: string) => void; onRules: () => void }) {
+  const { name, min, max, modes, text } = GAMES[game];
+  const [mode, setMode] = useState(modes[0].id);
   return (
     <main className="app">
       <div className="topline">
         <BackButton onClick={onBack} />
-        <h1>New Callbreak game</h1>
-        <button className="icon-btn" aria-label="Callbreak rules" onClick={onRules}>?</button>
+        <h1>New {name} game</h1>
+        <button className="icon-btn" aria-label={`${name} rules`} onClick={onRules}>?</button>
       </div>
-      <ModeChoice mode={mode} onChange={setMode} />
-      <p className="muted" style={{ marginTop: 16, fontSize: 15 }}>You&apos;ll get a 6-digit code to send to three friends. The game starts when all four of you are at the table.</p>
+      {modes.length < 2 && <p className="lede" style={{ marginTop: 18 }}>{text} {modes[0].text}</p>}
+      <ModeChoice modes={modes} mode={mode} onChange={setMode} />
+      <p className="muted" style={{ marginTop: 16, fontSize: 15 }}>
+        {min === max
+          ? `You'll get a 6-digit code to send to ${max - 1} friends. The game starts when all ${max} of you are at the table.`
+          : `You'll get a 6-digit code to send to your friends. Start when ${min} to ${max} of you are at the table.`}
+      </p>
       <div className="bottom">
         <button className="btn btn-primary" onClick={() => onCreate(mode)}>Create the table</button>
       </div>

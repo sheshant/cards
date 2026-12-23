@@ -2,14 +2,15 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { onAuthStateChanged, type User } from "firebase/auth";
-import type { CreateOptions, GameId } from "@/engine/protocol.ts";
+import type { GameId } from "@/engine/games.ts";
+import type { CreateOptions } from "@/engine/protocol.ts";
 import { firebaseAuth, signInWithGoogle, signOutUser } from "@/lib/firebase";
 import { loadSettings, saveSettings, type Settings } from "@/lib/settings";
 import { playMusic, setVolumes, suspendAudio, unlockAudio, type Theme } from "@/lib/audio";
 import { setHaptics } from "@/lib/haptics";
 import { isNativeApp, onAppHidden, onBackButton } from "@/lib/native";
 import { CreateRoom, Home, JoinRoom, SettingsScreen, SignIn } from "./screens";
-import { Rules, type RulesGame } from "./Rules";
+import { Rules } from "./Rules";
 import RoomScreen from "./Room";
 
 /**
@@ -29,8 +30,8 @@ export interface Player {
 export type Screen =
   | { name: "home" }
   | { name: "settings" }
-  | { name: "rules"; game: RulesGame; back: Screen }
-  | { name: "create" }
+  | { name: "rules"; game: GameId; back: Screen }
+  | { name: "create"; game: GameId }
   | { name: "join"; code?: string }
   | { name: "room"; code: string; create?: CreateOptions };
 
@@ -163,7 +164,7 @@ export default function Taash() {
   if (!devName && user === undefined) return <main className="app" aria-busy="true" />;
   if (!player) return <SignIn onSignIn={signIn} error={signInError} />;
 
-  const openRules = (game: RulesGame) => go({ name: "rules", game, back: screen });
+  const openRules = (game: GameId) => go({ name: "rules", game, back: screen });
 
   switch (screen.name) {
     case "settings":
@@ -181,9 +182,10 @@ export default function Taash() {
     case "create":
       return (
         <CreateRoom
+          game={screen.game}
           onBack={() => go({ name: "home" })}
-          onRules={() => openRules("callbreak")}
-          onCreate={(mode) => go({ name: "room", code: newCode(), create: { game: "callbreak" as GameId, mode, quick } })}
+          onRules={() => openRules(screen.game)}
+          onCreate={(mode) => go({ name: "room", code: newCode(), create: { game: screen.game, mode, quick } })}
         />
       );
     case "join":
@@ -196,13 +198,12 @@ export default function Taash() {
           create={screen.create}
           player={player}
           onMusic={setRoomMusic}
-          onRules={openRules}
           onHome={(message) => go(message ? { name: "join", code: undefined } : { name: "home" })}
           onRetryCreate={() => screen.create && go({ name: "room", code: newCode(), create: screen.create })}
         />
       );
     default:
-      return <Home player={player} onCreate={() => go({ name: "create" })} onJoin={() => go({ name: "join" })} onSettings={() => go({ name: "settings" })} onRules={openRules} />;
+      return <Home player={player} onCreate={(game) => go({ name: "create", game })} onJoin={() => go({ name: "join" })} onSettings={() => go({ name: "settings" })} />;
   }
 }
 

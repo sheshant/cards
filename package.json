@@ -11,7 +11,7 @@
     "test": "node --test engine/*.test.ts tests/config.test.ts",
     "cards": "node scripts/build-cards.mjs",
     "server": "cd server && npx wrangler dev --port 8787",
-    "test:server": "node --test tests/server.test.ts",
+    "test:server": "node --test --test-force-exit tests/server.test.ts",
     "build:app": "NEXT_PUBLIC_BUILD_TARGET=app NEXT_PUBLIC_DEV_AUTH=0 NEXT_PUBLIC_SERVER_URL=wss://taash.taash-server.workers.dev next build && cap sync android",
     "apk": "npm run build:app && cd android && ./gradlew assembleDebug --no-daemon"
   },

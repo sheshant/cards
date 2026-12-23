@@ -144,7 +144,7 @@ function drone(c: Ctx, out: AudioNode, t: number, len: number) {
 }
 
 // ---------- music ----------
-export type Theme = "lobby" | "table";
+export type Theme = "lobby" | "callbreak" | "hearts" | "teenpatti" | "rummy";
 interface ThemeDef {
   bpm: number;
   steps: number;
@@ -171,7 +171,7 @@ const THEMES: Record<Theme, ThemeDef> = {
     voice: (c, out, t, m) => pluck(c, out, t, m, 0.22, 1.8),
   },
   // Mellow seventh chords on soft keys with a light kick and hat.
-  table: {
+  callbreak: {
     bpm: 84,
     steps: 32,
     melody: [76, null, null, 79, null, 76, null, null, 72, null, null, 76, null, null, 74, null, 77, null, null, 76, null, 74, null, null, 71, null, 74, null, 72, null, null, null],
@@ -181,6 +181,44 @@ const THEMES: Record<Theme, ThemeDef> = {
       if (step % 8 === 0) for (const m of CHORDS[Math.floor(step / 8) % 4]) keys(c, out, t, m, 0.07, 2.6);
     },
     voice: (c, out, t, m) => keys(c, out, t, m, 0.1, 1.2),
+  },
+  // A slow waltz on soft keys: hearts is a quiet, wary game.
+  hearts: {
+    bpm: 72,
+    steps: 24,
+    melody: [69, null, null, 72, null, 76, 74, null, null, 71, null, null, 67, null, null, 71, null, 74, 72, null, null, 69, null, null],
+    beat(c, out, t, step) {
+      const root = [45, 43, 48, 40][Math.floor(step / 6) % 4];
+      if (step % 6 === 0) keys(c, out, t, root, 0.12, 2.4);
+      else if (step % 2 === 0) for (const m of [root + 12, root + 19]) keys(c, out, t, m, 0.045, 1);
+    },
+    voice: (c, out, t, m) => bell(c, out, t, m, 0.06, 1.6),
+  },
+  // Plucked strings over a lively tabla, for a night of chips and bluffing.
+  teenpatti: {
+    bpm: 96,
+    steps: 32,
+    melody: [62, null, 65, 67, null, 69, null, 67, 65, null, 62, null, 60, null, 62, null, 69, null, 72, 70, null, 69, null, 67, 65, 67, null, 65, 62, null, null, null],
+    beat(c, out, t, step) {
+      const p = step % 8;
+      if (p === 0) tablaDha(c, out, t, 0.4);
+      else if (p === 2 || p === 3 || p === 6) tablaNa(c, out, t, 0.18);
+      else if (p === 5) tablaDha(c, out, t, 0.24);
+      if (step % 16 === 0) for (const m of [38, 45, 50]) keys(c, out, t, m, 0.07, 4);
+    },
+    voice: (c, out, t, m) => pluck(c, out, t, m, 0.2, 1.1),
+  },
+  // Unhurried and airy, to leave room for thinking.
+  rummy: {
+    bpm: 68,
+    steps: 32,
+    melody: [79, null, null, null, 76, null, 74, null, 72, null, null, null, null, null, 74, null, 76, null, null, null, 72, null, 69, null, 67, null, null, null, null, null, null, null],
+    beat(c, out, t, step) {
+      const chord = [[48, 55, 64], [53, 60, 69], [50, 57, 65], [43, 59, 62]][Math.floor(step / 8) % 4];
+      if (step % 8 === 0) for (const m of chord) keys(c, out, t, m, 0.065, 3.4);
+      if (step % 8 === 4) pluck(c, out, t, chord[1], 0.08, 1.2);
+    },
+    voice: (c, out, t, m) => pluck(c, out, t, m, 0.13, 1.8),
   },
 };
 
@@ -290,6 +328,10 @@ const SFX = {
     for (let i = 0; i < 4; i++) cardFlick(c, o, t + i * 0.04, 0.22, 2000 + i * 300);
     bell(c, o, t + 0.2, 79, 0.18, 0.8);
     bell(c, o, t + 0.32, 84, 0.18, 1.0);
+  },
+  chips(c: Ctx, o: AudioNode, t: number) {
+    for (let i = 0; i < 4; i++) bell(c, o, t + i * 0.045 + Math.random() * 0.01, 98 + (i % 2) * 4 + Math.random(), 0.09, 0.12);
+    cardFlick(c, o, t + 0.05, 0.12, 4200);
   },
   turn(c: Ctx, o: AudioNode, t: number) {
     bell(c, o, t, 76, 0.25, 1.0);

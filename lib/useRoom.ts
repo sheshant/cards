@@ -5,7 +5,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { onAppHidden } from "./native";
-import type { ClientMessage, CreateOptions, ErrorCode, RoomView, ServerMessage } from "@/engine/protocol.ts";
+import { CLIENT_VERSION, type ClientMessage, type CreateOptions, type ErrorCode, type RoomView, type ServerMessage } from "@/engine/protocol.ts";
 
 /** The game server. Empty on the live site until the Cloudflare server is switched on. */
 export const SERVER_URL = process.env.NEXT_PUBLIC_SERVER_URL || (process.env.NODE_ENV === "development" ? "ws://127.0.0.1:8787" : "");
@@ -57,7 +57,7 @@ export function useRoom(code: string | null, getToken: () => Promise<string>, cr
       socket.onopen = async () => {
         try {
           const token = await tokenRef.current();
-          socket.send(JSON.stringify({ t: "hello", token, create: created.current ? undefined : create } satisfies ClientMessage));
+          socket.send(JSON.stringify({ t: "hello", v: CLIENT_VERSION, token, create: created.current ? undefined : create } satisfies ClientMessage));
         } catch {
           socket.close();
         }

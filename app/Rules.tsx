@@ -1,10 +1,9 @@
 "use client";
 
+import type { GameId } from "@/engine/games.ts";
 import { BackButton, CardImg } from "./ui/bits";
 
-export type RulesGame = "callbreak" | "hearts" | "teenpatti" | "rummy";
-
-const RULES: Record<RulesGame, { title: string; body: React.ReactNode }> = {
+const RULES: Record<GameId, { title: string; body: React.ReactNode }> = {
   callbreak: {
     title: "Callbreak rules",
     body: (
@@ -157,6 +156,7 @@ const RULES: Record<RulesGame, { title: string; body: React.ReactNode }> = {
 <section className="rsec">
 <h3>Starting a hand</h3>
 <p>Everyone starts the game with 1,000 chips. Each hand, everyone puts the boot of 10 into the pot and gets 3 cards face down.</p>
+<p>The host picks 10 or 25 hands. Whoever has the most chips at the end wins. The game also ends if only one player has chips left.</p>
 </section>
 <section className="rsec">
 <h3>Blind or seen</h3>
@@ -179,10 +179,14 @@ const RULES: Record<RulesGame, { title: string; body: React.ReactNode }> = {
 </div>
 <div>
 <b>Show</b>
-<span>Only when two players are left. Both hands are shown and the better one takes the pot.</span>
+<span>Only when two players are left. It costs the same as a chaal. Both hands are shown and the better one takes the pot.</span>
+</div>
+<div>
+<b>All in</b>
+<span>If you can&apos;t afford the chaal, you can put in all your chips. Everyone still in then shows, and the best hand takes the pot.</span>
 </div>
 </div>
-<p className="note">The stake starts at the boot. If it is 20, a blind chaal costs 20 and a seen chaal costs 40.</p>
+<p className="note">You have 60 seconds a turn. If time runs out, you pack. The stake starts at the boot. If it is 20, a blind chaal costs 20 and a seen chaal costs 40.</p>
 </section>
 <section className="rsec">
 <h3>Hand rankings, best first</h3>
@@ -292,8 +296,9 @@ const RULES: Record<RulesGame, { title: string; body: React.ReactNode }> = {
 <h3>Your turn</h3>
 <ol className="steps">
 <li>Take the top card from the closed deck or the discard pile.</li>
-<li>Discard one card, so you&apos;re back to 13.</li>
+<li>Discard one card, so you&apos;re back to 13. You can&apos;t put back a card you just took from the pile.</li>
 </ol>
+<p className="note">You have 60 seconds a turn. If time runs out, a card is drawn and thrown away for you. Miss two turns in a row and you&apos;re dropped.</p>
 </section>
 <section className="rsec">
 <h3>Valid groups</h3>
@@ -334,10 +339,11 @@ const RULES: Record<RulesGame, { title: string; body: React.ReactNode }> = {
 </section>
 <section className="rsec">
 <h3>Declaring</h3>
-<p>You need <b>at least 2 sequences, and 1 of them pure</b>. Every other card must be in a sequence or a set. Put your last card on Finish and declare; the game checks your groups before anyone sees them.</p>
+<p>You need <b>at least 2 sequences, and 1 of them pure</b>. Every other card must be in a sequence or a set. When 13 cards are grouped, finish with the 14th and declare. If your groups aren&apos;t valid, the game warns you first.</p>
 </section>
 <section className="rsec">
 <h3>Points</h3>
+<p>The host picks 1 deal or 3. Points add up, and the fewest wins.</p>
 <div className="score-rows">
 <div>
 <b>Winner</b>
@@ -345,7 +351,7 @@ const RULES: Record<RulesGame, { title: string; body: React.ReactNode }> = {
 </div>
 <div>
 <b>Everyone else</b>
-<span>Count the cards outside valid groups. A, K, Q and J are 10, number cards are their number, jokers are 0. Without a pure sequence and a second sequence, every card counts. Most you can lose: 80.</span>
+<span>Count the cards outside valid groups. A, K, Q and J are 10, number cards are their number, jokers are 0. Without a pure sequence and a second sequence, every card counts. The game finds your best groups for you. Most you can lose: 80.</span>
 </div>
 <div>
 <b>Drop before your first draw</b>
@@ -357,7 +363,7 @@ const RULES: Record<RulesGame, { title: string; body: React.ReactNode }> = {
 </div>
 <div>
 <b>Wrong declaration</b>
-<span>80 points</span>
+<span>80 points, and you&apos;re out of the deal while the others play on</span>
 </div>
 </div>
 </section>
@@ -366,7 +372,7 @@ const RULES: Record<RulesGame, { title: string; body: React.ReactNode }> = {
   },
 };
 
-export function Rules({ game, onBack }: { game: RulesGame; onBack: () => void }) {
+export function Rules({ game, onBack }: { game: GameId; onBack: () => void }) {
   const r = RULES[game];
   return (
     <main className="app">
@@ -374,7 +380,6 @@ export function Rules({ game, onBack }: { game: RulesGame; onBack: () => void })
         <BackButton onClick={onBack} />
         <h1>{r.title}</h1>
       </div>
-      {game !== "callbreak" && <p className="note">Coming soon to Taash. Here are the rules we&apos;ll use.</p>}
       {r.body}
       <div style={{ height: 24 }} />
     </main>
