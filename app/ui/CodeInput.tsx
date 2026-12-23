@@ -27,7 +27,6 @@ export default function CodeInput({
         inputMode="numeric"
         autoComplete="one-time-code"
         aria-label="6-digit game code"
-        maxLength={6}
         value={value}
         autoFocus
         onFocus={() => setFocused(true)}
