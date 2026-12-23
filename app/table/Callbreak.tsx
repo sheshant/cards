@@ -86,7 +86,7 @@ export default function CallbreakTable(p: TableProps) {
         </>
       }
     >
-      <div className="felt">
+      <div className={`felt ${looking ? "looking" : ""}`}>
         {[1, 2, 3].map((rel) => {
           const seat = seatAt(rel);
           const turn = waitingSeat === seat;

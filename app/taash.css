@@ -218,6 +218,8 @@ input[type="range"] { width: 120px; accent-color: var(--accent); height: 32px; }
 .opp.top { top: 4px; left: calc(50% - 48px); }
 .opp.left { top: 34%; left: -6px; }
 .opp.right { top: 34%; right: -6px; }
+/* While you look at your cards, everyone sits along the top so the panel never hides who's ready. */
+.looking .opp { top: 4px; }
 .bubble { margin-top: 2px; padding: 3px 10px; border-radius: 999px; background: var(--wash); font-size: 13px; font-weight: 600; white-space: nowrap; }
 .bubble.gold { background: var(--accent); color: var(--accent-ink); }
 .ring { position: relative; display: inline-grid; }
